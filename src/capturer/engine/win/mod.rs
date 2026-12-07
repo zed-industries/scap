@@ -11,7 +11,10 @@ use windows_capture::{
     frame::Frame as WCFrame,
     graphics_capture_api::InternalCaptureControl,
     monitor::Monitor as WCMonitor,
-    settings::{ColorFormat, CursorCaptureSettings, DrawBorderSettings, Settings as WCSettings},
+    settings::{
+        ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
+        MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings as WCSettings,
+    },
     window::Window as WCWindow,
 };
 
@@ -19,6 +22,7 @@ use windows_capture::{
 struct Capturer {
     pub tx: mpsc::Sender<anyhow::Result<Frame>>,
     pub crop: Option<Area>,
+    pixel_buffer: Vec<u8>,
 }
 
 #[derive(Clone)]
@@ -40,6 +44,7 @@ impl GraphicsCaptureApiHandler for Capturer {
         Ok(Self {
             tx: context.flags.tx,
             crop: context.flags.crop,
+            pixel_buffer: Vec::new(),
         })
     }
 
@@ -58,20 +63,13 @@ impl GraphicsCaptureApiHandler for Capturer {
                 let end_y = (cropped_area.origin.y + cropped_area.size.height) as u32;
 
                 // crop the frame
-                let mut cropped_buffer = frame
-                    .buffer_crop(start_x, start_y, end_x, end_y)
-                    .expect("Failed to crop buffer");
-
-                // get raw frame buffer
-                let raw_frame_buffer = match cropped_buffer.as_nopadding_buffer() {
-                    Ok(buffer) => buffer,
-                    Err(_) => return Err(("Failed to get raw buffer").into()),
-                };
+                let cropped_buffer = frame.buffer_crop(start_x, start_y, end_x, end_y)?;
+                let pixels = cropped_buffer.as_nopadding_buffer(&mut self.pixel_buffer);
 
                 (
                     cropped_area.size.width as i32,
                     cropped_area.size.height as i32,
-                    raw_frame_buffer.to_vec(),
+                    pixels.to_vec(),
                 )
             }
             None => {
@@ -156,6 +154,9 @@ pub fn create_capturer(options: &Options, tx: mpsc::Sender<anyhow::Result<Frame>
             WCMonitor::from_raw_hmonitor(display.raw_handle.0),
             show_cursor,
             DrawBorderSettings::Default,
+            SecondaryWindowSettings::Default,
+            MinimumUpdateIntervalSettings::Default,
+            DirtyRegionSettings::Default,
             color_format,
             FlagStruct {
                 tx,
@@ -166,6 +167,9 @@ pub fn create_capturer(options: &Options, tx: mpsc::Sender<anyhow::Result<Frame>
             WCWindow::from_raw_hwnd(window.raw_handle.0),
             show_cursor,
             DrawBorderSettings::Default,
+            SecondaryWindowSettings::Default,
+            MinimumUpdateIntervalSettings::Default,
+            DirtyRegionSettings::Default,
             color_format,
             FlagStruct {
                 tx,
