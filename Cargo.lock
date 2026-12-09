@@ -1542,7 +1542,7 @@ dependencies = [
 
 [[package]]
 name = "zed-scap"
-version = "0.0.8-zed"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "cocoa",
